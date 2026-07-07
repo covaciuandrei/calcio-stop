@@ -114,3 +114,10 @@ export const IconMessage: React.FC<IconProps> = (p) => (
     <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4L3 21l1.1-3.3A8.4 8.4 0 1 1 21 11.5Z" />
   </svg>
 );
+
+export const IconUser: React.FC<IconProps> = (p) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5" />
+  </svg>
+);

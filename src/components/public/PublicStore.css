@@ -543,6 +543,7 @@
 .store .store-filters__close,
 .store .store-filters__close:hover {
   background: #fff;
+  color: var(--store-ink);
   transform: none;
   box-shadow: none;
 }
@@ -1005,7 +1006,7 @@
 .store-fgroup:last-child {
   border-bottom: none;
 }
-.store-fgroup > label,
+.store-fgroup > label:not(.store-switch),
 .store-fgroup__label {
   display: block;
   font-size: 0.82rem;
@@ -1093,6 +1094,7 @@
 }
 .store-switch__track {
   position: relative;
+  display: inline-block;
   width: 44px;
   height: 26px;
   border-radius: 999px;
@@ -1100,8 +1102,7 @@
   transition: background 0.15s ease;
   flex: none;
 }
-.store-switch__track::after {
-  content: '';
+.store-switch__thumb {
   position: absolute;
   top: 3px;
   left: 3px;
@@ -1111,12 +1112,6 @@
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   transition: transform 0.15s ease;
-}
-.store-switch input:checked + .store-switch__track {
-  background: var(--store-sale);
-}
-.store-switch input:checked + .store-switch__track::after {
-  transform: translateX(18px);
 }
 
 /* Filter drawer (mobile) pieces reused; hidden by default on desktop */
@@ -1604,6 +1599,103 @@
 }
 
 /* ============================================================
+   Shop best-practices: logical order + clear sections
+   ============================================================ */
+/* Order the buying info like a real shop:
+   price/summary -> size -> personalize -> total -> full details */
+.store .product-detail-page.public-mode .product-details-section .card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.store .product-detail-page.public-mode .store-pdp__summary {
+  order: 0;
+  margin-bottom: 0;
+}
+.store .product-detail-page.public-mode .sizes-section {
+  order: 1;
+  margin: 0;
+}
+.store .product-detail-page.public-mode .add-badge-section {
+  order: 2;
+  margin: 0;
+}
+.store .product-detail-page.public-mode .add-nameset-section {
+  order: 3;
+  margin: 0;
+}
+.store .product-detail-page.public-mode .total-price-section {
+  order: 4;
+  margin: 0;
+}
+.store .product-detail-page.public-mode .product-details-grid {
+  order: 5;
+  margin: 0;
+}
+
+/* Section title above the "personalize" area */
+.store .product-detail-page.public-mode .add-badge-section::before {
+  content: 'Personalize your shirt (optional)';
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--store-ink);
+  margin-bottom: 12px;
+}
+/* Titled "Product details" strip on the attributes card */
+.store .product-detail-page.public-mode .product-details-grid::before {
+  content: 'Product details';
+  display: block;
+  padding: 12px 16px;
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--store-ink);
+  background: #fafbfc;
+  border-bottom: 1px solid var(--store-line);
+}
+/* Turn the verbose customization labels into calm helper text */
+.store .product-detail-page.public-mode .add-badge-label,
+.store .product-detail-page.public-mode .add-nameset-label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--store-muted);
+}
+/* Available sizes heading + sold-out styling */
+.store .product-detail-page.public-mode .sizes-section h4 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--store-ink);
+  font-weight: 800;
+}
+.store .product-detail-page.public-mode .size-item.out-of-stock {
+  opacity: 0.55;
+}
+.store .product-detail-page.public-mode .size-item.out-of-stock .size-label {
+  text-decoration: line-through;
+}
+
+/* Short reassurance / info note used on product & badge summaries */
+.store-pdp__note {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--store-muted);
+}
+
+/* Badge page: keep it minimal — the summary block carries all the info */
+.store .badge-detail-page.public-mode .badge-details-section .card-header,
+.store .badge-detail-page.public-mode .badge-details-grid,
+.store .badge-detail-page.public-mode .stock-section {
+  display: none;
+}
+.store .badge-detail-page.public-mode .store-pdp__price {
+  margin-bottom: 10px;
+}
+
+/* ============================================================
    Responsive
    ============================================================ */
 @media (max-width: 1024px) {
@@ -1636,6 +1728,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
     width: 38px;
     height: 38px;
     border-radius: 10px;
@@ -1646,6 +1739,7 @@
   .store-filters__close svg {
     width: 20px;
     height: 20px;
+    flex: none;
   }
   .store-filters__overlay {
     display: block;

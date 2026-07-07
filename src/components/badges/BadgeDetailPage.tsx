@@ -143,6 +143,23 @@ const BadgeDetailPage: React.FC = () => {
               {isOutOfStock && <span className="out-of-stock-badge">OUT OF STOCK</span>}
             </div>
             <div className="card-content">
+              {isPublicRoute && (
+                <div className="store-pdp__summary">
+                  <h1 className="store-pdp__title">{badge.name || 'Badge'}</h1>
+                  <div className="store-pdp__price">
+                    <span className="store-pdp__price-now">{badge.price.toFixed(2)} RON</span>
+                  </div>
+                  <div className="store-pdp__meta">
+                    {badge.season && <span>{badge.season}</span>}
+                    <span className={`store-pdp__pill ${isOutOfStock ? 'is-out' : 'is-in'}`}>
+                      {isOutOfStock ? 'Sold out' : 'In stock'}
+                    </span>
+                  </div>
+                  <p className="store-pdp__note">
+                    Official competition badge. Ask us to add it to your shirt when you place your order.
+                  </p>
+                </div>
+              )}
               <div className="badge-details-grid">
                 <div className="detail-item">
                   <label>Name:</label>

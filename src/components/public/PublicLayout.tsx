@@ -47,9 +47,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [headerQuery, setHeaderQuery] = useState('');
 
-  // Close the mobile drawer whenever the route changes
+  // Close the mobile drawer and reset scroll to the top whenever the route changes
   useEffect(() => {
     setIsMenuOpen(false);
+    window.scrollTo(0, 0);
   }, [location.pathname]);
 
   // Prevent body scroll while the mobile drawer is open

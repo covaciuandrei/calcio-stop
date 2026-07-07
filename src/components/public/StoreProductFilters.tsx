@@ -64,7 +64,7 @@ const StoreProductFilters: React.FC<Props> = ({ products, filters, onChange, onR
               Reset all
             </button>
             <button type="button" className="store-filters__close" onClick={onClose} aria-label="Close filters">
-              <IconClose />
+              <IconClose width={20} height={20} />
             </button>
           </div>
         </div>
@@ -214,7 +214,15 @@ const StoreProductFilters: React.FC<Props> = ({ products, filters, onChange, onR
           <label className="store-switch">
             <span className="store-switch__text">On sale only</span>
             <input type="checkbox" checked={filters.onSale} onChange={(e) => set('onSale', e.target.checked)} />
-            <span className="store-switch__track" />
+            <span
+              className="store-switch__track"
+              style={filters.onSale ? { background: 'var(--store-sale)' } : undefined}
+            >
+              <span
+                className="store-switch__thumb"
+                style={filters.onSale ? { transform: 'translateX(18px)' } : undefined}
+              />
+            </span>
           </label>
         </div>
       </aside>

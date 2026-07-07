@@ -13,6 +13,7 @@ import ProductDetailPage from './components/products/ProductDetailPage';
 import ProductsPage from './components/products/ProductsPage';
 import PublicDashboard from './components/public/PublicDashboard';
 import { PublicLayout } from './components/public/PublicLayout';
+import PublicProductDetailPage from './components/public/PublicProductDetailPage';
 import PublicProductsPage from './components/public/PublicProductsPage';
 import ReturnsPage from './components/returns/ReturnsPage';
 import SalesPage from './components/sales/SalesPage';
@@ -32,9 +33,7 @@ import SuppliersPage from './components/suppliers/SuppliersPage';
 import TeamsPage from './components/teams/TeamsPage';
 
 // Loading component for Suspense fallback
-const LoadingFallback: React.FC = () => (
-  <div className="loading-fallback">Loading...</div>
-);
+const LoadingFallback: React.FC = () => <div className="loading-fallback">Loading...</div>;
 
 // Navigation items configuration for admin routes
 const NAVIGATION_ITEMS = {
@@ -125,7 +124,7 @@ const App: React.FC = () => {
             path="/products/:id"
             element={
               <PublicLayout>
-                <ProductDetailPage />
+                <PublicProductDetailPage />
               </PublicLayout>
             }
           />
@@ -166,7 +165,8 @@ const App: React.FC = () => {
                       if (!item) return null;
 
                       // Hide suppliers and reservations navigation items for non-admin users
-                      if ((itemId === 'suppliers' || itemId === 'reservations' || itemId === 'logs') && !isAdmin) return null;
+                      if ((itemId === 'suppliers' || itemId === 'reservations' || itemId === 'logs') && !isAdmin)
+                        return null;
 
                       return (
                         <NavLink key={itemId} to={item.path} end={item.end}>
@@ -199,12 +199,7 @@ const App: React.FC = () => {
                           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1 1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                         </svg>
                       </button>
-                      <NavLink
-                        to="/admin/orders"
-                        className="settings-button"
-                        title="Orders"
-                        aria-label="Orders"
-                      >
+                      <NavLink to="/admin/orders" className="settings-button" title="Orders" aria-label="Orders">
                         <svg
                           width="20"
                           height="20"
@@ -220,12 +215,7 @@ const App: React.FC = () => {
                           <line x1="12" y1="22.08" x2="12" y2="12" />
                         </svg>
                       </NavLink>
-                      <NavLink
-                        to="/admin/stats"
-                        className="settings-button"
-                        title="Statistics"
-                        aria-label="Statistics"
-                      >
+                      <NavLink to="/admin/stats" className="settings-button" title="Statistics" aria-label="Statistics">
                         <svg
                           width="20"
                           height="20"

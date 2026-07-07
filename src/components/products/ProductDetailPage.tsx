@@ -683,7 +683,7 @@ const ProductDetailPage: React.FC = () => {
 
               {/* Sizes and Quantities */}
               <div className="sizes-section">
-                <h4>Sizes & Quantities</h4>
+                <h4>{isPublicRoute ? 'Available sizes' : 'Sizes & Quantities'}</h4>
                 {showAdminFeatures &&
                   (() => {
                     const totalQuantity = product.sizes.reduce((sum, sq) => sum + sq.quantity, 0);
