@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useRouteData } from '../../hooks/useRouteData';
 import { useArchivedBadges, useBadgesList, useBadgesLoading } from '../../stores';
 import { useAuth } from '../../stores/authStore';
@@ -11,7 +11,7 @@ import EditBadgeModal from './EditBadgeModal';
 const BadgeDetailPage: React.FC = () => {
   // Load data for this route (essential for direct page access/refresh)
   useRouteData();
-  
+
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -101,6 +101,15 @@ const BadgeDetailPage: React.FC = () => {
 
   return (
     <div className={`badge-detail-page ${isPublicRoute ? 'public-mode' : ''}`}>
+      {isPublicRoute && (
+        <nav className="store-crumbs" aria-label="Breadcrumb">
+          <Link to="/">Home</Link>
+          <span aria-hidden="true">/</span>
+          <Link to="/badges">Badges</Link>
+          <span aria-hidden="true">/</span>
+          <span className="current">{badge.name || 'Badge'}</span>
+        </nav>
+      )}
       {/* Header */}
       <div className="badge-detail-header">
         <button onClick={handleBack} className="btn btn-secondary">

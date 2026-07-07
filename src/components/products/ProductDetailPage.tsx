@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useBadgeImagesMapDebounced } from '../../hooks/useBadgeImages';
 import { useNamesetImagesMapDebounced } from '../../hooks/useNamesetImages';
 import { useRouteData } from '../../hooks/useRouteData';
@@ -201,6 +201,18 @@ const ProductDetailPage: React.FC = () => {
   const kitTypeInfo = getKitTypeInfo(product.kitTypeId, kitTypes, archivedKitTypes);
   const badgeInfo = getBadgeInfo(product.badgeId, badges, archivedBadges);
 
+  // A customer-friendly title for the public storefront (product.name is often internal notes)
+  const publicTitle =
+    (product.name && product.name.trim()) ||
+    [
+      teamInfo !== '-' ? teamInfo : '',
+      kitTypeInfo !== '-' ? kitTypeInfo : '',
+      namesetInfo.season !== '-' ? namesetInfo.season : '',
+    ]
+      .filter(Boolean)
+      .join(' ') ||
+    'Football Shirt';
+
   // Check if product is out of stock
   const isOutOfStock = product.sizes.every((size) => size.quantity === 0);
 
@@ -224,6 +236,15 @@ const ProductDetailPage: React.FC = () => {
 
   return (
     <div className={`product-detail-page ${isPublicRoute ? 'public-mode' : ''}`}>
+      {isPublicRoute && (
+        <nav className="store-crumbs" aria-label="Breadcrumb">
+          <Link to="/">Home</Link>
+          <span aria-hidden="true">/</span>
+          <Link to="/products">Shirts</Link>
+          <span aria-hidden="true">/</span>
+          <span className="current">{publicTitle}</span>
+        </nav>
+      )}
       {/* Header */}
       <div className="product-detail-header">
         <button onClick={() => navigate(isPublicRoute ? '/products' : '/admin/products')} className="btn btn-secondary">
@@ -253,10 +274,43 @@ const ProductDetailPage: React.FC = () => {
         <div className="product-details-section">
           <div className="card">
             <div className="card-header">
-              <h2>{product.name || 'Unnamed Product'}</h2>
+              <h2>{isPublicRoute ? publicTitle : product.name || 'Unnamed Product'}</h2>
               {isOutOfStock && <span className="out-of-stock-badge">OUT OF STOCK</span>}
             </div>
             <div className="card-content">
+              {isPublicRoute && (
+                <div className="store-pdp__summary">
+                  <h1 className="store-pdp__title">{publicTitle}</h1>
+                  <div className="store-pdp__price">
+                    {product.isOnSale && product.salePrice ? (
+                      <>
+                        <span className="store-pdp__price-now is-sale">{product.salePrice.toFixed(2)} RON</span>
+                        <span className="store-pdp__price-old">{product.price.toFixed(2)} RON</span>
+                        {product.price > 0 && (
+                          <span className="store-pdp__discount">
+                            -{Math.round(((product.price - product.salePrice) / product.price) * 100)}%
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="store-pdp__price-now">{product.price.toFixed(2)} RON</span>
+                    )}
+                  </div>
+                  <div className="store-pdp__meta">
+                    {teamInfo !== '-' && <span>{teamInfo}</span>}
+                    {kitTypeInfo !== '-' && <span>{kitTypeInfo}</span>}
+                    {namesetInfo.season !== '-' && <span>{namesetInfo.season}</span>}
+                    <span className={`store-pdp__pill ${isOutOfStock ? 'is-out' : 'is-in'}`}>
+                      {isOutOfStock ? 'Sold out' : 'In stock'}
+                    </span>
+                  </div>
+                  {product.olxLink && (
+                    <a href={product.olxLink} target="_blank" rel="noopener noreferrer" className="store-pdp__olx">
+                      View on OLX
+                    </a>
+                  )}
+                </div>
+              )}
               <div className="product-details-grid">
                 <div className="detail-item">
                   <label>Team:</label>
@@ -270,7 +324,7 @@ const ProductDetailPage: React.FC = () => {
                   <label>Kit Type:</label>
                   <span>{kitTypeInfo}</span>
                 </div>
-                <div className="detail-item">
+                <div className="detail-item detail-item-price">
                   <label>Price:</label>
                   {product.isOnSale && product.salePrice ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -297,7 +351,7 @@ const ProductDetailPage: React.FC = () => {
                   )}
                 </div>
                 {product.olxLink && (
-                  <div className="detail-item">
+                  <div className="detail-item detail-item-olx">
                     <label>OLX Link:</label>
                     <a
                       href={product.olxLink}
@@ -684,12 +738,29 @@ const ProductDetailPage: React.FC = () => {
             <button className="image-popup-close" onClick={() => setPopupImageUrl(null)}>
               ×
             </button>
-            <img
-              src={popupImageUrl}
-              alt="Full size preview"
-              className="image-popup-image"
-            />
+            <img src={popupImageUrl} alt="Full size preview" className="image-popup-image" />
           </div>
+        </div>
+      )}
+
+      {isPublicRoute && product.olxLink && (
+        <div className="store-pdp__bar">
+          <div className="store-pdp__bar-info">
+            <span className="store-pdp__bar-price">
+              {(product.isOnSale && product.salePrice ? product.salePrice : product.price).toFixed(2)} RON
+            </span>
+            <span className={`store-pdp__bar-stock ${isOutOfStock ? 'is-out' : ''}`}>
+              {isOutOfStock ? 'Sold out' : 'In stock'}
+            </span>
+          </div>
+          <a
+            href={product.olxLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="store-btn store-btn--primary store-pdp__bar-cta"
+          >
+            View on OLX
+          </a>
         </div>
       )}
     </div>
