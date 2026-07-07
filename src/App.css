@@ -82,30 +82,30 @@
 
 /* Settings Button */
 .settings-button {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  border: 1px solid var(--gray-200);
   cursor: pointer;
   padding: 0;
   border-radius: var(--radius-lg);
   color: var(--gray-600);
-  transition: all var(--transition-normal);
+  transition:
+    background var(--transition-normal),
+    color var(--transition-normal),
+    border-color var(--transition-normal);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: none;
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  backdrop-filter: blur(10px);
   box-sizing: border-box;
 }
 
 .settings-button:hover {
-  background: var(--gray-50);
+  background: var(--gray-100);
   color: var(--gray-800);
-  border-color: var(--gray-400);
-  transform: translateY(-1px);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  border-color: var(--gray-300);
 }
 
 .settings-button:active {
@@ -114,17 +114,15 @@
 }
 
 .settings-button.active {
-  background: linear-gradient(135deg, var(--primary-500), var(--secondary-500));
+  background: var(--primary-500);
   color: white;
-  border-color: rgba(255, 255, 255, 0.3);
-  box-shadow: 0 6px 10px rgba(14, 165, 233, 0.3);
-  transform: translateY(-1px);
+  border-color: var(--primary-500);
+  box-shadow: none;
 }
 
 .settings-button.active:hover {
-  background: linear-gradient(135deg, var(--primary-600), var(--secondary-600));
-  transform: translateY(-2px);
-  box-shadow: 0 8px 12px rgba(14, 165, 233, 0.4);
+  background: var(--primary-600);
+  border-color: var(--primary-600);
 }
 
 /* Ensure icons in navbar don't get stretched by general NavLink styles */
@@ -137,7 +135,6 @@
   align-items: center;
   justify-content: center;
 }
-
 
 /* Form Layout */
 .form-inline {

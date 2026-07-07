@@ -97,7 +97,7 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4);
-  background: linear-gradient(135deg, var(--primary-50), var(--secondary-50));
+  background: var(--gray-50);
   border-radius: var(--radius-lg);
   border: 1px solid var(--gray-200);
 }
@@ -106,7 +106,7 @@
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary-500), var(--secondary-500));
+  background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
   color: white;
   display: flex;
   align-items: center;
