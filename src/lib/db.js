@@ -155,19 +155,37 @@ export async function updateTeam(id, updates) {
   };
 }
 
+// Build a short, human-readable list of items that block a delete, marking archived
+// ones so the message isn't misleading when the only reference is hidden in an
+// Archived view. Caps the list so the message stays readable.
+function describeReferences(rows, nameField, max = 5) {
+  const labels = (rows || []).map((r) => {
+    const name = (r && r[nameField]) || 'unnamed';
+    return `"${name}"${r && r.archived_at ? ' (archived)' : ''}`;
+  });
+  const shown = labels.slice(0, max);
+  const remaining = labels.length - shown.length;
+  return shown.join(', ') + (remaining > 0 ? `, and ${remaining} more` : '');
+}
+
 export async function deleteTeam(id) {
-  // First check if there are any references to this team
+  // Check which products reference this team. NOTE: this includes ARCHIVED products
+  // (same table), so we name them + mark archived — otherwise the message is
+  // misleading when the only reference is a product hidden in the Archived view.
   const { data: products, error: productsError } = await supabase
     .from('products')
-    .select('id')
+    .select('name, archived_at')
     .eq('team_id', id)
-    .limit(1);
+    .limit(25);
 
   if (productsError) throw productsError;
 
-  // If there are references, throw an error
+  // If there are references, throw a detailed error naming the product(s)
   if (products && products.length > 0) {
-    throw new Error('Cannot delete team: it is referenced by products');
+    throw new Error(
+      `Cannot delete team: it is still assigned to product(s): ${describeReferences(products, 'name')}. ` +
+        `Please remove the team from those products first.`
+    );
   }
 
   // If no references, proceed with deletion
@@ -286,30 +304,38 @@ export async function updateKitType(id, updates) {
 }
 
 export async function deleteKitType(id) {
-  // First check if there are any references to this kit type
+  // Check references from namesets and products. Both queries include ARCHIVED rows
+  // (hidden in the UI), so we name them + mark archived to avoid a misleading message.
   const { data: namesets, error: namesetsError } = await supabase
     .from('namesets')
-    .select('id')
+    .select('player_name, archived_at')
     .eq('kit_type_id', id)
-    .limit(1);
+    .limit(25);
 
   if (namesetsError) throw namesetsError;
 
   const { data: products, error: productsError } = await supabase
     .from('products')
-    .select('id')
+    .select('name, archived_at')
     .eq('kit_type_id', id)
-    .limit(1);
+    .limit(25);
 
   if (productsError) throw productsError;
 
-  // If there are references, throw an error
+  // Kit type is a required field on namesets/products, so it can't simply be "removed" —
+  // the user must reassign those items to another kit type (or delete them).
   if (namesets && namesets.length > 0) {
-    throw new Error('Cannot delete kit type: it is referenced by namesets');
+    throw new Error(
+      `Cannot delete kit type: it is still used by nameset(s): ${describeReferences(namesets, 'player_name')}. ` +
+        `Please reassign those namesets to a different kit type (or delete them) first.`
+    );
   }
 
   if (products && products.length > 0) {
-    throw new Error('Cannot delete kit type: it is referenced by products');
+    throw new Error(
+      `Cannot delete kit type: it is still used by product(s): ${describeReferences(products, 'name')}. ` +
+        `Please reassign those products to a different kit type (or delete them) first.`
+    );
   }
 
   // If no references, proceed with deletion
@@ -512,7 +538,12 @@ export async function updateBadge(id, updates) {
     }
   }
 
-  const { data, error } = await supabase.from('badges').update(dbUpdates).eq('id', id).select(`
+  const { data, error } = await supabase
+    .from('badges')
+    .update(dbUpdates)
+    .eq('id', id)
+    .select(
+      `
     *,
     badge_images (
       id,
@@ -526,7 +557,9 @@ export async function updateBadge(id, updates) {
       display_order,
       created_at
     )
-  `).single();
+  `
+    )
+    .single();
 
   if (error) throw error;
 
@@ -550,7 +583,7 @@ export async function updateBadge(id, updates) {
       quantityAfter: updates.quantity,
       reason: reason,
       referenceId: logContext.referenceId,
-      referenceType: logContext.referenceType
+      referenceType: logContext.referenceType,
     });
   }
 
@@ -578,21 +611,21 @@ export async function updateBadge(id, updates) {
   };
 }
 
-
-
 export async function deleteBadge(id) {
-  // First check if there are any references to this badge
+  // Check which products reference this badge (includes ARCHIVED products — name + mark).
   const { data: products, error: productsError } = await supabase
     .from('products')
-    .select('id')
+    .select('name, archived_at')
     .eq('badge_id', id)
-    .limit(1);
+    .limit(25);
 
   if (productsError) throw productsError;
 
-  // If there are references, throw an error
   if (products && products.length > 0) {
-    throw new Error('Cannot delete badge: it is referenced by products');
+    throw new Error(
+      `Cannot delete badge: it is still assigned to product(s): ${describeReferences(products, 'name')}. ` +
+        `Please remove the badge from those products first.`
+    );
   }
 
   // If no references, proceed with deletion
@@ -628,6 +661,10 @@ export async function restoreBadge(id) {
 
   if (error) throw error;
 
+  // Include the badge's images so the active list (which renders from
+  // badge.images) shows the photo immediately, without needing a page refresh.
+  const images = await getBadgeImages(id);
+
   // Map database response to frontend format
   return {
     id: data.id,
@@ -637,6 +674,7 @@ export async function restoreBadge(id) {
     price: data.price,
     location: data.location || undefined,
     createdAt: data.created_at,
+    images,
   };
 }
 
@@ -835,10 +873,10 @@ export async function getNamesets() {
     })),
     kitType: item.kit_types
       ? {
-        id: item.kit_types.id,
-        name: item.kit_types.name,
-        createdAt: item.kit_types.created_at,
-      }
+          id: item.kit_types.id,
+          name: item.kit_types.name,
+          createdAt: item.kit_types.created_at,
+        }
       : null,
   }));
 }
@@ -898,10 +936,10 @@ export async function getArchivedNamesets() {
     })),
     kitType: item.kit_types
       ? {
-        id: item.kit_types.id,
-        name: item.kit_types.name,
-        createdAt: item.kit_types.created_at,
-      }
+          id: item.kit_types.id,
+          name: item.kit_types.name,
+          createdAt: item.kit_types.created_at,
+        }
       : null,
   }));
 }
@@ -939,7 +977,12 @@ export async function updateNameset(id, updates) {
     }
   }
 
-  const { data, error } = await supabase.from('namesets').update(dbUpdates).eq('id', id).select(`
+  const { data, error } = await supabase
+    .from('namesets')
+    .update(dbUpdates)
+    .eq('id', id)
+    .select(
+      `
     *,
     nameset_images (
       id,
@@ -958,7 +1001,9 @@ export async function updateNameset(id, updates) {
       name,
       created_at
     )
-  `).single();
+  `
+    )
+    .single();
 
   if (error) throw error;
 
@@ -982,7 +1027,7 @@ export async function updateNameset(id, updates) {
       quantityAfter: updates.quantity,
       reason: reason,
       referenceId: logContext.referenceId,
-      referenceType: logContext.referenceType
+      referenceType: logContext.referenceType,
     });
   }
 
@@ -1011,27 +1056,30 @@ export async function updateNameset(id, updates) {
     })),
     kitType: data.kit_types
       ? {
-        id: data.kit_types.id,
-        name: data.kit_types.name,
-        createdAt: data.kit_types.created_at,
-      }
+          id: data.kit_types.id,
+          name: data.kit_types.name,
+          createdAt: data.kit_types.created_at,
+        }
       : null,
   };
 }
 
 export async function deleteNameset(id) {
-  // First check if there are any references to this nameset
+  // Check which products reference this nameset (includes ARCHIVED products — name + mark).
   const { data: products, error: productsError } = await supabase
     .from('products')
-    .select('id')
+    .select('name, archived_at')
     .eq('nameset_id', id)
-    .limit(1);
+    .limit(25);
 
   if (productsError) throw productsError;
 
-  // If there are references, throw an error
+  // If there are references, throw an error naming the product(s)
   if (products && products.length > 0) {
-    throw new Error('Cannot delete nameset: it is referenced by products');
+    throw new Error(
+      `Cannot delete nameset: it is still assigned to product(s): ${describeReferences(products, 'name')}. ` +
+        `Please remove the nameset from those products first.`
+    );
   }
 
   // If no references, proceed with deletion
@@ -1201,6 +1249,7 @@ export async function createProduct(data) {
     location: data.location || null,
     is_on_sale: data.isOnSale || false,
     sale_price: data.salePrice ? parseFloat(data.salePrice) : null,
+    track_stock_alerts: data.trackStockAlerts !== false,
     created_at: data.createdAt || new Date().toISOString(),
     archived_at: null,
   };
@@ -1226,6 +1275,7 @@ export async function createProduct(data) {
     location: result.location || undefined,
     isOnSale: result.is_on_sale || false,
     salePrice: result.sale_price || undefined,
+    trackStockAlerts: result.track_stock_alerts ?? true,
     createdAt: result.created_at,
   };
 }
@@ -1316,43 +1366,44 @@ export async function getProducts() {
     })),
     nameset: item.namesets
       ? {
-        id: item.namesets.id,
-        playerName: item.namesets.player_name,
-        number: item.namesets.number,
-        season: item.namesets.season,
-        quantity: item.namesets.quantity,
-        price: item.namesets.price,
-        kitTypeId: item.namesets.kit_type_id,
-        location: item.namesets.location || undefined,
-        createdAt: item.namesets.created_at,
-      }
+          id: item.namesets.id,
+          playerName: item.namesets.player_name,
+          number: item.namesets.number,
+          season: item.namesets.season,
+          quantity: item.namesets.quantity,
+          price: item.namesets.price,
+          kitTypeId: item.namesets.kit_type_id,
+          location: item.namesets.location || undefined,
+          createdAt: item.namesets.created_at,
+        }
       : null,
     team: item.teams
       ? {
-        id: item.teams.id,
-        name: item.teams.name,
-        leagues: item.teams.leagues || [],
-        createdAt: item.teams.created_at,
-      }
+          id: item.teams.id,
+          name: item.teams.name,
+          leagues: item.teams.leagues || [],
+          createdAt: item.teams.created_at,
+        }
       : null,
     kitType: item.kit_types
       ? {
-        id: item.kit_types.id,
-        name: item.kit_types.name,
-        createdAt: item.kit_types.created_at,
-      }
+          id: item.kit_types.id,
+          name: item.kit_types.name,
+          createdAt: item.kit_types.created_at,
+        }
       : null,
     badge: item.badges
       ? {
-        id: item.badges.id,
-        name: item.badges.name,
-        season: item.badges.season,
-        quantity: item.badges.quantity,
-        price: item.badges.price,
-        location: item.badges.location || undefined,
-        createdAt: item.badges.created_at,
-      }
+          id: item.badges.id,
+          name: item.badges.name,
+          season: item.badges.season,
+          quantity: item.badges.quantity,
+          price: item.badges.price,
+          location: item.badges.location || undefined,
+          createdAt: item.badges.created_at,
+        }
       : null,
+    trackStockAlerts: item.track_stock_alerts ?? true,
   }));
 }
 
@@ -1442,43 +1493,44 @@ export async function getArchivedProducts() {
     })),
     nameset: item.namesets
       ? {
-        id: item.namesets.id,
-        playerName: item.namesets.player_name,
-        number: item.namesets.number,
-        season: item.namesets.season,
-        quantity: item.namesets.quantity,
-        price: item.namesets.price,
-        kitTypeId: item.namesets.kit_type_id,
-        location: item.namesets.location || undefined,
-        createdAt: item.namesets.created_at,
-      }
+          id: item.namesets.id,
+          playerName: item.namesets.player_name,
+          number: item.namesets.number,
+          season: item.namesets.season,
+          quantity: item.namesets.quantity,
+          price: item.namesets.price,
+          kitTypeId: item.namesets.kit_type_id,
+          location: item.namesets.location || undefined,
+          createdAt: item.namesets.created_at,
+        }
       : null,
     team: item.teams
       ? {
-        id: item.teams.id,
-        name: item.teams.name,
-        leagues: item.teams.leagues || [],
-        createdAt: item.teams.created_at,
-      }
+          id: item.teams.id,
+          name: item.teams.name,
+          leagues: item.teams.leagues || [],
+          createdAt: item.teams.created_at,
+        }
       : null,
     kitType: item.kit_types
       ? {
-        id: item.kit_types.id,
-        name: item.kit_types.name,
-        createdAt: item.kit_types.created_at,
-      }
+          id: item.kit_types.id,
+          name: item.kit_types.name,
+          createdAt: item.kit_types.created_at,
+        }
       : null,
     badge: item.badges
       ? {
-        id: item.badges.id,
-        name: item.badges.name,
-        season: item.badges.season,
-        quantity: item.badges.quantity,
-        price: item.badges.price,
-        location: item.badges.location || undefined,
-        createdAt: item.badges.created_at,
-      }
+          id: item.badges.id,
+          name: item.badges.name,
+          season: item.badges.season,
+          quantity: item.badges.quantity,
+          price: item.badges.price,
+          location: item.badges.location || undefined,
+          createdAt: item.badges.created_at,
+        }
       : null,
+    trackStockAlerts: item.track_stock_alerts ?? true,
   }));
 }
 
@@ -1545,6 +1597,9 @@ export async function updateProduct(id, updates) {
     dbUpdates.sale_price =
       updates.salePrice !== undefined && updates.salePrice !== null ? parseFloat(updates.salePrice) : null;
   }
+  if (updates.trackStockAlerts !== undefined) {
+    dbUpdates.track_stock_alerts = updates.trackStockAlerts;
+  }
 
   const { data, error } = await supabase
     .from('products')
@@ -1573,9 +1628,9 @@ export async function updateProduct(id, updates) {
     const changes = [];
 
     // Check for size quantity changes
-    updates.sizes.forEach(newSize => {
-      const oldSizeObj = oldSizes.find(s => s.size === newSize.size);
-      const oldQuantity = oldSizeObj ? (oldSizeObj.quantity || 0) : 0;
+    updates.sizes.forEach((newSize) => {
+      const oldSizeObj = oldSizes.find((s) => s.size === newSize.size);
+      const oldQuantity = oldSizeObj ? oldSizeObj.quantity || 0 : 0;
       const newQuantity = newSize.quantity || 0;
 
       if (oldQuantity !== newQuantity) {
@@ -1614,6 +1669,7 @@ export async function updateProduct(id, updates) {
     location: data.location || undefined,
     isOnSale: data.is_on_sale || false,
     salePrice: data.sale_price || undefined,
+    trackStockAlerts: data.track_stock_alerts ?? true,
     createdAt: data.created_at,
     images: (data.product_images || []).map((img) => ({
       id: img.id,
@@ -1630,21 +1686,19 @@ export async function updateProduct(id, updates) {
     nameset: data.nameset_id // We don't fetch relations here to save perf, caller usually reloads list
       ? { id: data.nameset_id } // minimal stub
       : null,
-    team: data.team_id
-      ? { id: data.team_id }
-      : null,
-    kitType: data.kit_type_id
-      ? { id: data.kit_type_id }
-      : null,
-    badge: data.badge_id
-      ? { id: data.badge_id }
-      : null,
+    team: data.team_id ? { id: data.team_id } : null,
+    kitType: data.kit_type_id ? { id: data.kit_type_id } : null,
+    badge: data.badge_id ? { id: data.badge_id } : null,
   };
 }
 
 export async function deleteProduct(id) {
   // 1. Check sales by old product_id column
-  const { data: salesByCol, error: salesColError } = await supabase.from('sales').select('id').eq('product_id', id).limit(1);
+  const { data: salesByCol, error: salesColError } = await supabase
+    .from('sales')
+    .select('id')
+    .eq('product_id', id)
+    .limit(1);
   if (salesColError) throw salesColError;
 
   if (salesByCol && salesByCol.length > 0) {
@@ -1661,7 +1715,7 @@ export async function deleteProduct(id) {
   if (salesItemsError) {
     // Fallback if contains is unsupported
     const { data: allSales } = await supabase.from('sales').select('id, items');
-    const inSales = allSales?.some(s => s.items?.some(i => i.productId === id));
+    const inSales = allSales?.some((s) => s.items?.some((i) => i.productId === id));
     if (inSales) throw new Error('Cannot delete product: it is referenced by sales');
   } else if (salesByItems && salesByItems.length > 0) {
     throw new Error('Cannot delete product: it is referenced by sales');
@@ -1677,7 +1731,7 @@ export async function deleteProduct(id) {
   if (resItemsError) {
     // Fallback if contains is unsupported
     const { data: allRes } = await supabase.from('reservations').select('id, items');
-    const inRes = allRes?.some(r => r.items?.some(i => i.productId === id));
+    const inRes = allRes?.some((r) => r.items?.some((i) => i.productId === id));
     if (inRes) throw new Error('Cannot delete product: it is referenced by reservations');
   } else if (resByItems && resByItems.length > 0) {
     throw new Error('Cannot delete product: it is referenced by reservations');
@@ -1694,7 +1748,8 @@ export async function archiveProduct(id) {
     .from('products')
     .update({ archived_at: new Date().toISOString() })
     .eq('id', id)
-    .select(`
+    .select(
+      `
       *,
       product_images (
         id,
@@ -1708,7 +1763,8 @@ export async function archiveProduct(id) {
         display_order,
         created_at
       )
-    `)
+    `
+    )
     .single();
 
   if (error) throw error;
@@ -1741,6 +1797,7 @@ export async function archiveProduct(id) {
       displayOrder: img.display_order,
       createdAt: img.created_at,
     })),
+    trackStockAlerts: data.track_stock_alerts ?? true,
   };
 }
 
@@ -1749,7 +1806,8 @@ export async function restoreProduct(id) {
     .from('products')
     .update({ archived_at: null })
     .eq('id', id)
-    .select(`
+    .select(
+      `
       *,
       product_images (
         id,
@@ -1763,7 +1821,8 @@ export async function restoreProduct(id) {
         display_order,
         created_at
       )
-    `)
+    `
+    )
     .single();
 
   if (error) throw error;
@@ -1796,6 +1855,7 @@ export async function restoreProduct(id) {
       displayOrder: img.display_order,
       createdAt: img.created_at,
     })),
+    trackStockAlerts: data.track_stock_alerts ?? true,
   };
 }
 
@@ -1825,14 +1885,16 @@ async function resolveSalesProducts(sales) {
   if (productIds.size > 0) {
     const { data: productsData, error: productsError } = await supabase
       .from('products')
-      .select(`
+      .select(
+        `
         *,
         product_images (id, product_id, image_url, thumbnail_url, medium_url, large_url, alt_text, is_primary, display_order, created_at),
         namesets (id, player_name, number, season, quantity, price, kit_type_id, location, created_at),
         teams (id, name, leagues, created_at),
         kit_types (id, name, created_at),
         badges (id, name, season, quantity, price, location, created_at)
-      `)
+      `
+      )
       .in('id', Array.from(productIds));
 
     if (productsError) throw productsError;
@@ -1865,37 +1927,45 @@ async function resolveSalesProducts(sales) {
           displayOrder: img.display_order,
           createdAt: img.created_at,
         })),
-        nameset: item.namesets ? {
-          id: item.namesets.id,
-          playerName: item.namesets.player_name,
-          number: item.namesets.number,
-          season: item.namesets.season,
-          quantity: item.namesets.quantity,
-          price: item.namesets.price,
-          kitTypeId: item.namesets.kit_type_id,
-          location: item.namesets.location || undefined,
-          createdAt: item.namesets.created_at,
-        } : null,
-        team: item.teams ? {
-          id: item.teams.id,
-          name: item.teams.name,
-          leagues: item.teams.leagues || [],
-          createdAt: item.teams.created_at,
-        } : null,
-        kitType: item.kit_types ? {
-          id: item.kit_types.id,
-          name: item.kit_types.name,
-          createdAt: item.kit_types.created_at,
-        } : null,
-        badge: item.badges ? {
-          id: item.badges.id,
-          name: item.badges.name,
-          season: item.badges.season,
-          quantity: item.badges.quantity,
-          price: item.badges.price,
-          location: item.badges.location || undefined,
-          createdAt: item.badges.created_at,
-        } : null,
+        nameset: item.namesets
+          ? {
+              id: item.namesets.id,
+              playerName: item.namesets.player_name,
+              number: item.namesets.number,
+              season: item.namesets.season,
+              quantity: item.namesets.quantity,
+              price: item.namesets.price,
+              kitTypeId: item.namesets.kit_type_id,
+              location: item.namesets.location || undefined,
+              createdAt: item.namesets.created_at,
+            }
+          : null,
+        team: item.teams
+          ? {
+              id: item.teams.id,
+              name: item.teams.name,
+              leagues: item.teams.leagues || [],
+              createdAt: item.teams.created_at,
+            }
+          : null,
+        kitType: item.kit_types
+          ? {
+              id: item.kit_types.id,
+              name: item.kit_types.name,
+              createdAt: item.kit_types.created_at,
+            }
+          : null,
+        badge: item.badges
+          ? {
+              id: item.badges.id,
+              name: item.badges.name,
+              season: item.badges.season,
+              quantity: item.badges.quantity,
+              price: item.badges.price,
+              location: item.badges.location || undefined,
+              createdAt: item.badges.created_at,
+            }
+          : null,
       });
     });
   }
@@ -1915,13 +1985,15 @@ async function resolveSalesProducts(sales) {
       });
     } else {
       const productId = sale.product_id;
-      saleItems = [{
-        productId: productId,
-        size: sale.size,
-        quantity: sale.quantity,
-        priceSold: sale.price_sold || 0,
-        product: productsMap.get(productId) || null,
-      }];
+      saleItems = [
+        {
+          productId: productId,
+          size: sale.size,
+          quantity: sale.quantity,
+          priceSold: sale.price_sold || 0,
+          product: productsMap.get(productId) || null,
+        },
+      ];
     }
 
     return {
@@ -1968,16 +2040,19 @@ export async function createSale(data) {
 
   // Log inventory changes (using the same logic)
   try {
-    const productIds = [...new Set(data.items.map(i => i.productId))];
-    const { data: products } = await supabase.from('products').select('id, name, sizes, teams(name)').in('id', productIds);
+    const productIds = [...new Set(data.items.map((i) => i.productId))];
+    const { data: products } = await supabase
+      .from('products')
+      .select('id, name, sizes, teams(name)')
+      .in('id', productIds);
     if (products) {
       const logs = [];
-      data.items.forEach(item => {
-        const product = products.find(p => p.id === item.productId);
+      data.items.forEach((item) => {
+        const product = products.find((p) => p.id === item.productId);
         if (product) {
           const productName = product.teams?.name ? `${product.teams.name} - ${product.name}` : product.name;
-          const sizeObj = product.sizes?.find(s => s.size === item.size);
-          const currentQuantity = sizeObj ? (sizeObj.quantity || 0) : 0;
+          const sizeObj = product.sizes?.find((s) => s.size === item.size);
+          const currentQuantity = sizeObj ? sizeObj.quantity || 0 : 0;
           logs.push({
             entityType: 'product',
             entityId: item.productId,
@@ -1989,13 +2064,13 @@ export async function createSale(data) {
             quantityAfter: currentQuantity,
             reason: `Sale (${data.saleType}) to ${data.customerName}`,
             referenceId: result.id,
-            referenceType: 'sale'
+            referenceType: 'sale',
           });
         }
       });
       if (logs.length > 0) await logInventoryChanges(logs);
     }
-  } catch (e) { }
+  } catch (e) {}
 
   const resolved = await resolveSalesProducts([result]);
   return resolved[0];
@@ -2028,7 +2103,8 @@ export async function getSales(filters = {}) {
 export async function updateSale(id, updates) {
   const dbUpdates = {};
   if (updates.items !== undefined) {
-    if (!Array.isArray(updates.items) || updates.items.length === 0) throw new Error('Sale must have at least one item');
+    if (!Array.isArray(updates.items) || updates.items.length === 0)
+      throw new Error('Sale must have at least one item');
     dbUpdates.items = updates.items.map((item) => ({
       productId: item.productId,
       size: item.size,
@@ -2166,7 +2242,7 @@ export async function reverseSale(id) {
           quantityAfter: (sizeObj.quantity || 0) + totalQuantityToRestore,
           reason: `Reversal of sale (${sale.sale_type}) for ${sale.customer_name}`,
           referenceId: id,
-          referenceType: 'sale'
+          referenceType: 'sale',
         });
 
         return {
@@ -2385,7 +2461,7 @@ export async function returnSale(saleId) {
           quantityAfter: (sizeObj.quantity || 0) + totalQuantityToRestore,
           reason: `Return of sale (${sale.sale_type}) for ${sale.customer_name}`,
           referenceId: saleId,
-          referenceType: 'sale'
+          referenceType: 'sale',
         });
 
         return {
@@ -2561,7 +2637,7 @@ export async function createReservation(data) {
           quantityAfter: (sizeObj.quantity || 0) - totalQuantityToReduce,
           reason: `Reservation created for ${data.customerName}`,
           referenceId: result.id,
-          referenceType: 'reservation'
+          referenceType: 'reservation',
         });
 
         return {
@@ -2744,7 +2820,7 @@ export async function deleteReservation(id) {
             quantityAfter: (sizeObj.quantity || 0) + totalQuantityToRestore,
             reason: `Reservation cancelled for ${reservation.customer_name}`,
             referenceId: id,
-            referenceType: 'reservation'
+            referenceType: 'reservation',
           });
 
           return {
@@ -3005,10 +3081,10 @@ export async function setRegistrationEnabled(enabled) {
 // Status transition rules
 const ORDER_STATUS_TRANSITIONS = {
   'to order': ['ordered'],
-  'ordered': ['to order', 'received'],
-  'received': ['ordered', 'message sent'],
+  ordered: ['to order', 'received'],
+  received: ['ordered', 'message sent'],
   'message sent': ['finished'],
-  'finished': [],
+  finished: [],
 };
 
 function isValidStatusTransition(fromStatus, toStatus) {
@@ -3036,21 +3112,23 @@ function mapOrderFromDb(item) {
 async function resolveOrderItemProducts(items) {
   if (!items || items.length === 0) return [];
 
-  const productIds = [...new Set(items.map(item => item.productId))];
+  const productIds = [...new Set(items.map((item) => item.productId))];
 
   const { data: products, error } = await supabase
     .from('products')
-    .select(`
+    .select(
+      `
       id, name, type, sizes, price, olx_link, location, is_on_sale, sale_price, created_at,
       teams (id, name, leagues, created_at),
       kit_types (id, name, created_at)
-    `)
+    `
+    )
     .in('id', productIds);
 
   if (error) throw error;
 
   const productMap = {};
-  (products || []).forEach(p => {
+  (products || []).forEach((p) => {
     productMap[p.id] = {
       id: p.id,
       name: p.name,
@@ -3067,7 +3145,7 @@ async function resolveOrderItemProducts(items) {
     };
   });
 
-  return items.map(item => ({
+  return items.map((item) => ({
     ...item,
     product: productMap[item.productId] || null,
   }));
@@ -3078,13 +3156,13 @@ export async function addOrder(data) {
     throw new Error('At least one item is required');
   }
 
-  const validItems = data.items.filter(item => item.productId && item.quantity > 0);
+  const validItems = data.items.filter((item) => item.productId && item.quantity > 0);
   if (validItems.length === 0) {
     throw new Error('At least one item with product and quantity is required');
   }
 
   const dbData = {
-    items: validItems.map(item => ({
+    items: validItems.map((item) => ({
       productId: item.productId,
       size: item.size,
       quantity: item.quantity,
@@ -3147,11 +3225,7 @@ export async function getArchivedOrders() {
 }
 
 export async function updateOrder(id, updates) {
-  const { data: currentOrder, error: fetchError } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('id', id)
-    .single();
+  const { data: currentOrder, error: fetchError } = await supabase.from('orders').select('*').eq('id', id).single();
 
   if (fetchError) throw fetchError;
 
@@ -3198,7 +3272,7 @@ export async function updateOrder(id, updates) {
 
       if (productError) continue;
 
-      const updatedSizes = product.sizes.map(ps => {
+      const updatedSizes = product.sizes.map((ps) => {
         if (ps.size === item.size) {
           return { ...ps, quantity: ps.quantity + item.quantity };
         }
@@ -3206,34 +3280,42 @@ export async function updateOrder(id, updates) {
       });
 
       // Add size if it doesn't exist
-      if (!product.sizes.find(ps => ps.size === item.size)) {
+      if (!product.sizes.find((ps) => ps.size === item.size)) {
         updatedSizes.push({ size: item.size, quantity: item.quantity });
       }
 
       await supabase.from('products').update({ sizes: updatedSizes }).eq('id', item.productId);
 
       const productName = product.teams?.name ? `${product.teams.name} - ${product.name}` : product.name;
-      const oldSize = product.sizes.find(ps => ps.size === item.size);
+      const oldSize = product.sizes.find((ps) => ps.size === item.size);
       const oldQty = oldSize ? oldSize.quantity : 0;
 
-      await logInventoryChanges([{
-        entityType: 'product',
-        entityId: item.productId,
-        entityName: productName,
-        size: item.size,
-        changeType: 'order_received',
-        quantityBefore: oldQty,
-        quantityChange: item.quantity,
-        quantityAfter: oldQty + item.quantity,
-        reason: 'Order received',
-        referenceId: id,
-        referenceType: 'order'
-      }]);
+      await logInventoryChanges([
+        {
+          entityType: 'product',
+          entityId: item.productId,
+          entityName: productName,
+          size: item.size,
+          changeType: 'order_received',
+          quantityBefore: oldQty,
+          quantityChange: item.quantity,
+          quantityAfter: oldQty + item.quantity,
+          reason: 'Order received',
+          referenceId: id,
+          referenceType: 'order',
+        },
+      ]);
     }
   }
 
   // Transitioning FROM received backwards: SUBTRACT stock
-  if (currentStatus === 'received' && newStatus && newStatus !== 'received' && newStatus !== 'message sent' && newStatus !== 'finished') {
+  if (
+    currentStatus === 'received' &&
+    newStatus &&
+    newStatus !== 'received' &&
+    newStatus !== 'message sent' &&
+    newStatus !== 'finished'
+  ) {
     for (const item of orderItems) {
       if (!item.productId || item.quantity <= 0) continue;
 
@@ -3245,7 +3327,7 @@ export async function updateOrder(id, updates) {
 
       if (productError) continue;
 
-      const updatedSizes = product.sizes.map(ps => {
+      const updatedSizes = product.sizes.map((ps) => {
         if (ps.size === item.size) {
           return { ...ps, quantity: Math.max(0, ps.quantity - item.quantity) };
         }
@@ -3255,22 +3337,24 @@ export async function updateOrder(id, updates) {
       await supabase.from('products').update({ sizes: updatedSizes }).eq('id', item.productId);
 
       const productName = product.teams?.name ? `${product.teams.name} - ${product.name}` : product.name;
-      const oldSize = product.sizes.find(ps => ps.size === item.size);
+      const oldSize = product.sizes.find((ps) => ps.size === item.size);
       const oldQty = oldSize ? oldSize.quantity : 0;
 
-      await logInventoryChanges([{
-        entityType: 'product',
-        entityId: item.productId,
-        entityName: productName,
-        size: item.size,
-        changeType: 'order_reversed',
-        quantityBefore: oldQty,
-        quantityChange: -item.quantity,
-        quantityAfter: Math.max(0, oldQty - item.quantity),
-        reason: 'Order status reversed',
-        referenceId: id,
-        referenceType: 'order'
-      }]);
+      await logInventoryChanges([
+        {
+          entityType: 'product',
+          entityId: item.productId,
+          entityName: productName,
+          size: item.size,
+          changeType: 'order_reversed',
+          quantityBefore: oldQty,
+          quantityChange: -item.quantity,
+          quantityAfter: Math.max(0, oldQty - item.quantity),
+          reason: 'Order status reversed',
+          referenceId: id,
+          referenceType: 'order',
+        },
+      ]);
     }
   }
 
@@ -3282,8 +3366,8 @@ export async function updateOrder(id, updates) {
     const customerName = updates.customerName || currentOrder.customer_name;
 
     const saleItems = orderItems
-      .filter(item => item.productId && item.quantity > 0)
-      .map(item => ({
+      .filter((item) => item.productId && item.quantity > 0)
+      .map((item) => ({
         productId: item.productId,
         size: item.size,
         quantity: item.quantity,
@@ -3311,8 +3395,8 @@ export async function updateOrder(id, updates) {
 
       if (productError || !product) continue;
 
-      const updatedSizes = (product.sizes || []).map(sizeObj => {
-        const itemsForThisSize = productItems.filter(item => item.size === sizeObj.size);
+      const updatedSizes = (product.sizes || []).map((sizeObj) => {
+        const itemsForThisSize = productItems.filter((item) => item.size === sizeObj.size);
         if (itemsForThisSize.length > 0) {
           const totalToSubtract = itemsForThisSize.reduce((sum, item) => sum + item.quantity, 0);
           return { ...sizeObj, quantity: Math.max(0, (sizeObj.quantity || 0) - totalToSubtract) };
@@ -3334,12 +3418,7 @@ export async function updateOrder(id, updates) {
     dbUpdates.sale_id = sale.id;
   }
 
-  const { data, error } = await supabase
-    .from('orders')
-    .update(dbUpdates)
-    .eq('id', id)
-    .select()
-    .single();
+  const { data, error } = await supabase.from('orders').update(dbUpdates).eq('id', id).select().single();
 
   if (error) throw error;
 
@@ -3356,7 +3435,6 @@ export async function deleteOrder(id) {
     .single();
 
   if (fetchError) throw fetchError;
-
 
   if (order.sale_id) throw new Error('Cannot delete order: it has a linked sale');
 
@@ -3380,12 +3458,7 @@ export async function archiveOrder(id) {
 }
 
 export async function unarchiveOrder(id) {
-  const { data, error } = await supabase
-    .from('orders')
-    .update({ archived_at: null })
-    .eq('id', id)
-    .select()
-    .single();
+  const { data, error } = await supabase.from('orders').update({ archived_at: null }).eq('id', id).select().single();
 
   if (error) throw error;
 
@@ -3393,7 +3466,6 @@ export async function unarchiveOrder(id) {
   order.items = await resolveOrderItemProducts(order.items);
   return order;
 }
-
 
 // ============================================================================
 // LEAGUES CRUD OPERATIONS
@@ -3520,26 +3592,34 @@ export async function deleteLeague(id) {
     throw new Error('League ID is required');
   }
 
-  // Check if there are any references to this league in teams.leagues array
-  // Fetch only id and leagues columns (not full records) and check efficiently
-  // Note: After running ADD_LEAGUES_FEATURE.sql, you can uncomment the RPC call below
-  // for better performance using the GIN index
-  const { data: teams, error: teamsError } = await supabase.from('teams').select('id, leagues').limit(1000); // Reasonable limit - adjust if you have more than 1000 teams
+  // Check which teams reference this league (teams.leagues is a JSONB array of league IDs).
+  // NOTE: the `teams` table holds BOTH active and archived teams (archived_at set), and a
+  // team keeps the league ID even after the league itself is archived — so the reference is
+  // not always obvious in the Teams list. We name the exact team(s) so the error is actionable.
+  const { data: teams, error: teamsError } = await supabase
+    .from('teams')
+    .select('id, name, leagues, archived_at')
+    .limit(1000); // Reasonable limit - adjust if you have more than 1000 teams
 
   if (teamsError) {
     console.error('Error checking league references:', teamsError);
     throw new Error('Failed to check league references: ' + (teamsError.message || 'Unknown error'));
   }
 
-  // Check if any team references this league
-  const hasReferences = (teams || []).some((team) => {
+  // Find the exact team(s) that still reference this league
+  const referencingTeams = (teams || []).filter((team) => {
     const leagues = team.leagues || [];
     return Array.isArray(leagues) && leagues.includes(id);
   });
 
-  // If there are references, throw an error
-  if (hasReferences) {
-    throw new Error('Cannot delete league: it is referenced by teams. Please remove the league from all teams first.');
+  // If there are references, throw a detailed error naming the team(s)
+  if (referencingTeams.length > 0) {
+    const teamLabels = referencingTeams.map((t) => `${t.name}${t.archived_at ? ' (archived)' : ''}`).join(', ');
+    const single = referencingTeams.length === 1;
+    throw new Error(
+      `Cannot delete league: it is still assigned to ${single ? 'the team' : 'teams'} ${teamLabels}. ` +
+        `Please edit ${single ? 'that team' : 'those teams'} and remove this league first.`
+    );
   }
 
   // If no references, proceed with deletion
@@ -3923,42 +4003,42 @@ export async function getSellers() {
         })),
         nameset: product.namesets
           ? {
-            id: product.namesets.id,
-            playerName: product.namesets.player_name,
-            number: product.namesets.number,
-            season: product.namesets.season,
-            quantity: product.namesets.quantity,
-            price: product.namesets.price,
-            kitTypeId: product.namesets.kit_type_id,
-            location: product.namesets.location || undefined,
-            createdAt: product.namesets.created_at,
-          }
+              id: product.namesets.id,
+              playerName: product.namesets.player_name,
+              number: product.namesets.number,
+              season: product.namesets.season,
+              quantity: product.namesets.quantity,
+              price: product.namesets.price,
+              kitTypeId: product.namesets.kit_type_id,
+              location: product.namesets.location || undefined,
+              createdAt: product.namesets.created_at,
+            }
           : null,
         team: product.teams
           ? {
-            id: product.teams.id,
-            name: product.teams.name,
-            leagues: product.teams.leagues || [],
-            createdAt: product.teams.created_at,
-          }
+              id: product.teams.id,
+              name: product.teams.name,
+              leagues: product.teams.leagues || [],
+              createdAt: product.teams.created_at,
+            }
           : null,
         kitType: product.kit_types
           ? {
-            id: product.kit_types.id,
-            name: product.kit_types.name,
-            createdAt: product.kit_types.created_at,
-          }
+              id: product.kit_types.id,
+              name: product.kit_types.name,
+              createdAt: product.kit_types.created_at,
+            }
           : null,
         badge: product.badges
           ? {
-            id: product.badges.id,
-            name: product.badges.name,
-            season: product.badges.season,
-            quantity: product.badges.quantity,
-            price: product.badges.price,
-            location: product.badges.location || undefined,
-            createdAt: product.badges.created_at,
-          }
+              id: product.badges.id,
+              name: product.badges.name,
+              season: product.badges.season,
+              quantity: product.badges.quantity,
+              price: product.badges.price,
+              location: product.badges.location || undefined,
+              createdAt: product.badges.created_at,
+            }
           : null,
       }));
 
@@ -4092,42 +4172,42 @@ export async function getArchivedSellers() {
         })),
         nameset: product.namesets
           ? {
-            id: product.namesets.id,
-            playerName: product.namesets.player_name,
-            number: product.namesets.number,
-            season: product.namesets.season,
-            quantity: product.namesets.quantity,
-            price: product.namesets.price,
-            kitTypeId: product.namesets.kit_type_id,
-            location: product.namesets.location || undefined,
-            createdAt: product.namesets.created_at,
-          }
+              id: product.namesets.id,
+              playerName: product.namesets.player_name,
+              number: product.namesets.number,
+              season: product.namesets.season,
+              quantity: product.namesets.quantity,
+              price: product.namesets.price,
+              kitTypeId: product.namesets.kit_type_id,
+              location: product.namesets.location || undefined,
+              createdAt: product.namesets.created_at,
+            }
           : null,
         team: product.teams
           ? {
-            id: product.teams.id,
-            name: product.teams.name,
-            leagues: product.teams.leagues || [],
-            createdAt: product.teams.created_at,
-          }
+              id: product.teams.id,
+              name: product.teams.name,
+              leagues: product.teams.leagues || [],
+              createdAt: product.teams.created_at,
+            }
           : null,
         kitType: product.kit_types
           ? {
-            id: product.kit_types.id,
-            name: product.kit_types.name,
-            createdAt: product.kit_types.created_at,
-          }
+              id: product.kit_types.id,
+              name: product.kit_types.name,
+              createdAt: product.kit_types.created_at,
+            }
           : null,
         badge: product.badges
           ? {
-            id: product.badges.id,
-            name: product.badges.name,
-            season: product.badges.season,
-            quantity: product.badges.quantity,
-            price: product.badges.price,
-            location: product.badges.location || undefined,
-            createdAt: product.badges.created_at,
-          }
+              id: product.badges.id,
+              name: product.badges.name,
+              season: product.badges.season,
+              quantity: product.badges.quantity,
+              price: product.badges.price,
+              location: product.badges.location || undefined,
+              createdAt: product.badges.created_at,
+            }
           : null,
       }));
 
@@ -4188,7 +4268,9 @@ export async function deleteSeller(id) {
 
   // If there are references, throw an error
   if (productLinks && productLinks.length > 0) {
-    throw new Error('Cannot delete seller: it is referenced by product links');
+    throw new Error(
+      "Cannot delete seller: it still has product links. Please remove this seller's product links first."
+    );
   }
 
   // Delete seller-product relationships first
@@ -4319,83 +4401,83 @@ export async function getProductLinks() {
   return (data || []).map((item) => {
     const product = item.products
       ? {
-        id: item.products.id,
-        name: item.products.name,
-        type: item.products.type,
-        sizes: item.products.sizes,
-        namesetId: item.products.nameset_id,
-        teamId: item.products.team_id,
-        kitTypeId: item.products.kit_type_id,
-        badgeId: item.products.badge_id,
-        price: item.products.price,
-        olxLink: item.products.olx_link,
-        location: item.products.location || undefined,
-        isOnSale: item.products.is_on_sale || false,
-        salePrice: item.products.sale_price || undefined,
-        createdAt: item.products.created_at,
-        images: (item.products.product_images || []).map((img) => ({
-          id: img.id,
-          productId: img.product_id,
-          imageUrl: img.image_url || img.large_url,
-          thumbnailUrl: img.thumbnail_url || img.image_url,
-          mediumUrl: img.medium_url || img.image_url,
-          largeUrl: img.large_url || img.image_url,
-          altText: img.alt_text,
-          isPrimary: img.is_primary,
-          displayOrder: img.display_order,
-          createdAt: img.created_at,
-        })),
-        nameset: item.products.namesets
-          ? {
-            id: item.products.namesets.id,
-            playerName: item.products.namesets.player_name,
-            number: item.products.namesets.number,
-            season: item.products.namesets.season,
-            quantity: item.products.namesets.quantity,
-            price: item.products.namesets.price,
-            kitTypeId: item.products.namesets.kit_type_id,
-            location: item.products.namesets.location || undefined,
-            createdAt: item.products.namesets.created_at,
-          }
-          : null,
-        team: item.products.teams
-          ? {
-            id: item.products.teams.id,
-            name: item.products.teams.name,
-            leagues: item.products.teams.leagues || [],
-            createdAt: item.products.teams.created_at,
-          }
-          : null,
-        kitType: item.products.kit_types
-          ? {
-            id: item.products.kit_types.id,
-            name: item.products.kit_types.name,
-            createdAt: item.products.kit_types.created_at,
-          }
-          : null,
-        badge: item.products.badges
-          ? {
-            id: item.products.badges.id,
-            name: item.products.badges.name,
-            season: item.products.badges.season,
-            quantity: item.products.badges.quantity,
-            price: item.products.badges.price,
-            location: item.products.badges.location || undefined,
-            createdAt: item.products.badges.created_at,
-          }
-          : null,
-      }
+          id: item.products.id,
+          name: item.products.name,
+          type: item.products.type,
+          sizes: item.products.sizes,
+          namesetId: item.products.nameset_id,
+          teamId: item.products.team_id,
+          kitTypeId: item.products.kit_type_id,
+          badgeId: item.products.badge_id,
+          price: item.products.price,
+          olxLink: item.products.olx_link,
+          location: item.products.location || undefined,
+          isOnSale: item.products.is_on_sale || false,
+          salePrice: item.products.sale_price || undefined,
+          createdAt: item.products.created_at,
+          images: (item.products.product_images || []).map((img) => ({
+            id: img.id,
+            productId: img.product_id,
+            imageUrl: img.image_url || img.large_url,
+            thumbnailUrl: img.thumbnail_url || img.image_url,
+            mediumUrl: img.medium_url || img.image_url,
+            largeUrl: img.large_url || img.image_url,
+            altText: img.alt_text,
+            isPrimary: img.is_primary,
+            displayOrder: img.display_order,
+            createdAt: img.created_at,
+          })),
+          nameset: item.products.namesets
+            ? {
+                id: item.products.namesets.id,
+                playerName: item.products.namesets.player_name,
+                number: item.products.namesets.number,
+                season: item.products.namesets.season,
+                quantity: item.products.namesets.quantity,
+                price: item.products.namesets.price,
+                kitTypeId: item.products.namesets.kit_type_id,
+                location: item.products.namesets.location || undefined,
+                createdAt: item.products.namesets.created_at,
+              }
+            : null,
+          team: item.products.teams
+            ? {
+                id: item.products.teams.id,
+                name: item.products.teams.name,
+                leagues: item.products.teams.leagues || [],
+                createdAt: item.products.teams.created_at,
+              }
+            : null,
+          kitType: item.products.kit_types
+            ? {
+                id: item.products.kit_types.id,
+                name: item.products.kit_types.name,
+                createdAt: item.products.kit_types.created_at,
+              }
+            : null,
+          badge: item.products.badges
+            ? {
+                id: item.products.badges.id,
+                name: item.products.badges.name,
+                season: item.products.badges.season,
+                quantity: item.products.badges.quantity,
+                price: item.products.badges.price,
+                location: item.products.badges.location || undefined,
+                createdAt: item.products.badges.created_at,
+              }
+            : null,
+        }
       : null;
 
     const seller = item.sellers
       ? {
-        id: item.sellers.id,
-        name: item.sellers.name,
-        websiteUrl: item.sellers.website_url || undefined,
-        specialNotes: item.sellers.special_notes || undefined,
-        createdAt: item.sellers.created_at,
-        productIds: [], // Will be populated separately if needed
-      }
+          id: item.sellers.id,
+          name: item.sellers.name,
+          websiteUrl: item.sellers.website_url || undefined,
+          specialNotes: item.sellers.special_notes || undefined,
+          createdAt: item.sellers.created_at,
+          productIds: [], // Will be populated separately if needed
+        }
       : null;
 
     return {
@@ -4481,83 +4563,83 @@ export async function getProductLinksByProductId(productId) {
   return (data || []).map((item) => {
     const product = item.products
       ? {
-        id: item.products.id,
-        name: item.products.name,
-        type: item.products.type,
-        sizes: item.products.sizes,
-        namesetId: item.products.nameset_id,
-        teamId: item.products.team_id,
-        kitTypeId: item.products.kit_type_id,
-        badgeId: item.products.badge_id,
-        price: item.products.price,
-        olxLink: item.products.olx_link,
-        location: item.products.location || undefined,
-        isOnSale: item.products.is_on_sale || false,
-        salePrice: item.products.sale_price || undefined,
-        createdAt: item.products.created_at,
-        images: (item.products.product_images || []).map((img) => ({
-          id: img.id,
-          productId: img.product_id,
-          imageUrl: img.image_url || img.large_url,
-          thumbnailUrl: img.thumbnail_url || img.image_url,
-          mediumUrl: img.medium_url || img.image_url,
-          largeUrl: img.large_url || img.image_url,
-          altText: img.alt_text,
-          isPrimary: img.is_primary,
-          displayOrder: img.display_order,
-          createdAt: img.created_at,
-        })),
-        nameset: item.products.namesets
-          ? {
-            id: item.products.namesets.id,
-            playerName: item.products.namesets.player_name,
-            number: item.products.namesets.number,
-            season: item.products.namesets.season,
-            quantity: item.products.namesets.quantity,
-            price: item.products.namesets.price,
-            kitTypeId: item.products.namesets.kit_type_id,
-            location: item.products.namesets.location || undefined,
-            createdAt: item.products.namesets.created_at,
-          }
-          : null,
-        team: item.products.teams
-          ? {
-            id: item.products.teams.id,
-            name: item.products.teams.name,
-            leagues: item.products.teams.leagues || [],
-            createdAt: item.products.teams.created_at,
-          }
-          : null,
-        kitType: item.products.kit_types
-          ? {
-            id: item.products.kit_types.id,
-            name: item.products.kit_types.name,
-            createdAt: item.products.kit_types.created_at,
-          }
-          : null,
-        badge: item.products.badges
-          ? {
-            id: item.products.badges.id,
-            name: item.products.badges.name,
-            season: item.products.badges.season,
-            quantity: item.products.badges.quantity,
-            price: item.products.badges.price,
-            location: item.products.badges.location || undefined,
-            createdAt: item.products.badges.created_at,
-          }
-          : null,
-      }
+          id: item.products.id,
+          name: item.products.name,
+          type: item.products.type,
+          sizes: item.products.sizes,
+          namesetId: item.products.nameset_id,
+          teamId: item.products.team_id,
+          kitTypeId: item.products.kit_type_id,
+          badgeId: item.products.badge_id,
+          price: item.products.price,
+          olxLink: item.products.olx_link,
+          location: item.products.location || undefined,
+          isOnSale: item.products.is_on_sale || false,
+          salePrice: item.products.sale_price || undefined,
+          createdAt: item.products.created_at,
+          images: (item.products.product_images || []).map((img) => ({
+            id: img.id,
+            productId: img.product_id,
+            imageUrl: img.image_url || img.large_url,
+            thumbnailUrl: img.thumbnail_url || img.image_url,
+            mediumUrl: img.medium_url || img.image_url,
+            largeUrl: img.large_url || img.image_url,
+            altText: img.alt_text,
+            isPrimary: img.is_primary,
+            displayOrder: img.display_order,
+            createdAt: img.created_at,
+          })),
+          nameset: item.products.namesets
+            ? {
+                id: item.products.namesets.id,
+                playerName: item.products.namesets.player_name,
+                number: item.products.namesets.number,
+                season: item.products.namesets.season,
+                quantity: item.products.namesets.quantity,
+                price: item.products.namesets.price,
+                kitTypeId: item.products.namesets.kit_type_id,
+                location: item.products.namesets.location || undefined,
+                createdAt: item.products.namesets.created_at,
+              }
+            : null,
+          team: item.products.teams
+            ? {
+                id: item.products.teams.id,
+                name: item.products.teams.name,
+                leagues: item.products.teams.leagues || [],
+                createdAt: item.products.teams.created_at,
+              }
+            : null,
+          kitType: item.products.kit_types
+            ? {
+                id: item.products.kit_types.id,
+                name: item.products.kit_types.name,
+                createdAt: item.products.kit_types.created_at,
+              }
+            : null,
+          badge: item.products.badges
+            ? {
+                id: item.products.badges.id,
+                name: item.products.badges.name,
+                season: item.products.badges.season,
+                quantity: item.products.badges.quantity,
+                price: item.products.badges.price,
+                location: item.products.badges.location || undefined,
+                createdAt: item.products.badges.created_at,
+              }
+            : null,
+        }
       : null;
 
     const seller = item.sellers
       ? {
-        id: item.sellers.id,
-        name: item.sellers.name,
-        websiteUrl: item.sellers.website_url || undefined,
-        specialNotes: item.sellers.special_notes || undefined,
-        createdAt: item.sellers.created_at,
-        productIds: [],
-      }
+          id: item.sellers.id,
+          name: item.sellers.name,
+          websiteUrl: item.sellers.website_url || undefined,
+          specialNotes: item.sellers.special_notes || undefined,
+          createdAt: item.sellers.created_at,
+          productIds: [],
+        }
       : null;
 
     return {
@@ -4643,83 +4725,83 @@ export async function getProductLinksBySellerId(sellerId) {
   return (data || []).map((item) => {
     const product = item.products
       ? {
-        id: item.products.id,
-        name: item.products.name,
-        type: item.products.type,
-        sizes: item.products.sizes,
-        namesetId: item.products.nameset_id,
-        teamId: item.products.team_id,
-        kitTypeId: item.products.kit_type_id,
-        badgeId: item.products.badge_id,
-        price: item.products.price,
-        olxLink: item.products.olx_link,
-        location: item.products.location || undefined,
-        isOnSale: item.products.is_on_sale || false,
-        salePrice: item.products.sale_price || undefined,
-        createdAt: item.products.created_at,
-        images: (item.products.product_images || []).map((img) => ({
-          id: img.id,
-          productId: img.product_id,
-          imageUrl: img.image_url || img.large_url,
-          thumbnailUrl: img.thumbnail_url || img.image_url,
-          mediumUrl: img.medium_url || img.image_url,
-          largeUrl: img.large_url || img.image_url,
-          altText: img.alt_text,
-          isPrimary: img.is_primary,
-          displayOrder: img.display_order,
-          createdAt: img.created_at,
-        })),
-        nameset: item.products.namesets
-          ? {
-            id: item.products.namesets.id,
-            playerName: item.products.namesets.player_name,
-            number: item.products.namesets.number,
-            season: item.products.namesets.season,
-            quantity: item.products.namesets.quantity,
-            price: item.products.namesets.price,
-            kitTypeId: item.products.namesets.kit_type_id,
-            location: item.products.namesets.location || undefined,
-            createdAt: item.products.namesets.created_at,
-          }
-          : null,
-        team: item.products.teams
-          ? {
-            id: item.products.teams.id,
-            name: item.products.teams.name,
-            leagues: item.products.teams.leagues || [],
-            createdAt: item.products.teams.created_at,
-          }
-          : null,
-        kitType: item.products.kit_types
-          ? {
-            id: item.products.kit_types.id,
-            name: item.products.kit_types.name,
-            createdAt: item.products.kit_types.created_at,
-          }
-          : null,
-        badge: item.products.badges
-          ? {
-            id: item.products.badges.id,
-            name: item.products.badges.name,
-            season: item.products.badges.season,
-            quantity: item.products.badges.quantity,
-            price: item.products.badges.price,
-            location: item.products.badges.location || undefined,
-            createdAt: item.products.badges.created_at,
-          }
-          : null,
-      }
+          id: item.products.id,
+          name: item.products.name,
+          type: item.products.type,
+          sizes: item.products.sizes,
+          namesetId: item.products.nameset_id,
+          teamId: item.products.team_id,
+          kitTypeId: item.products.kit_type_id,
+          badgeId: item.products.badge_id,
+          price: item.products.price,
+          olxLink: item.products.olx_link,
+          location: item.products.location || undefined,
+          isOnSale: item.products.is_on_sale || false,
+          salePrice: item.products.sale_price || undefined,
+          createdAt: item.products.created_at,
+          images: (item.products.product_images || []).map((img) => ({
+            id: img.id,
+            productId: img.product_id,
+            imageUrl: img.image_url || img.large_url,
+            thumbnailUrl: img.thumbnail_url || img.image_url,
+            mediumUrl: img.medium_url || img.image_url,
+            largeUrl: img.large_url || img.image_url,
+            altText: img.alt_text,
+            isPrimary: img.is_primary,
+            displayOrder: img.display_order,
+            createdAt: img.created_at,
+          })),
+          nameset: item.products.namesets
+            ? {
+                id: item.products.namesets.id,
+                playerName: item.products.namesets.player_name,
+                number: item.products.namesets.number,
+                season: item.products.namesets.season,
+                quantity: item.products.namesets.quantity,
+                price: item.products.namesets.price,
+                kitTypeId: item.products.namesets.kit_type_id,
+                location: item.products.namesets.location || undefined,
+                createdAt: item.products.namesets.created_at,
+              }
+            : null,
+          team: item.products.teams
+            ? {
+                id: item.products.teams.id,
+                name: item.products.teams.name,
+                leagues: item.products.teams.leagues || [],
+                createdAt: item.products.teams.created_at,
+              }
+            : null,
+          kitType: item.products.kit_types
+            ? {
+                id: item.products.kit_types.id,
+                name: item.products.kit_types.name,
+                createdAt: item.products.kit_types.created_at,
+              }
+            : null,
+          badge: item.products.badges
+            ? {
+                id: item.products.badges.id,
+                name: item.products.badges.name,
+                season: item.products.badges.season,
+                quantity: item.products.badges.quantity,
+                price: item.products.badges.price,
+                location: item.products.badges.location || undefined,
+                createdAt: item.products.badges.created_at,
+              }
+            : null,
+        }
       : null;
 
     const seller = item.sellers
       ? {
-        id: item.sellers.id,
-        name: item.sellers.name,
-        websiteUrl: item.sellers.website_url || undefined,
-        specialNotes: item.sellers.special_notes || undefined,
-        createdAt: item.sellers.created_at,
-        productIds: [],
-      }
+          id: item.sellers.id,
+          name: item.sellers.name,
+          websiteUrl: item.sellers.website_url || undefined,
+          specialNotes: item.sellers.special_notes || undefined,
+          createdAt: item.sellers.created_at,
+          productIds: [],
+        }
       : null;
 
     return {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLeaguesActions } from '../../stores';
+import { useLeaguesActions, useLeaguesStore } from '../../stores';
 import { League } from '../../types';
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
 
 const ArchivedLeagues: React.FC<Props> = ({ archivedLeagues, searchTerm = '', onClearSearch }) => {
   const { restoreLeague, deleteLeague } = useLeaguesActions();
+  const { error, clearError } = useLeaguesStore();
 
   // Filter leagues based on search term
   const filteredLeagues = archivedLeagues.filter((league) =>
@@ -22,10 +23,11 @@ const ArchivedLeagues: React.FC<Props> = ({ archivedLeagues, searchTerm = '', on
   };
 
   const handleDelete = (id: string) => {
-    if (window.confirm('Are you sure you want to permanently delete this league? This action cannot be undone.')) {
-      deleteLeague(id);
-      if (onClearSearch) onClearSearch();
+    if (!window.confirm('Are you sure you want to permanently delete this league? This action cannot be undone.')) {
+      return;
     }
+    deleteLeague(id);
+    if (onClearSearch) onClearSearch();
   };
 
   if (archivedLeagues.length === 0) {
@@ -38,6 +40,28 @@ const ArchivedLeagues: React.FC<Props> = ({ archivedLeagues, searchTerm = '', on
 
   return (
     <>
+      {error && (
+        <div
+          className="error-message"
+          style={{
+            marginBottom: '1rem',
+            padding: '0.5rem',
+            backgroundColor: '#fee',
+            border: '1px solid #fcc',
+            borderRadius: '4px',
+          }}
+        >
+          {error}
+          <button
+            onClick={clearError}
+            style={{ marginLeft: '0.5rem', background: 'none', border: 'none', fontSize: '1.2em', cursor: 'pointer' }}
+            title="Clear error"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Desktop Table */}
       <table>
         <thead>

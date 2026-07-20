@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useErrorToast } from '../../hooks/useErrorToast';
+import { ErrorToast } from '../shared/ErrorToast';
 import { useOrdersActions } from '../../stores';
 import { Order, OrderStatus, OrderItem } from '../../types';
 
@@ -11,7 +12,7 @@ interface ArchivedOrdersProps {
 
 const ArchivedOrders: React.FC<ArchivedOrdersProps> = ({ archivedOrders, searchTerm, onClearSearch }) => {
   const { unarchiveOrder, deleteOrder } = useOrdersActions();
-  const { showError } = useErrorToast();
+  const { error, type, showError, hideError } = useErrorToast();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
@@ -105,6 +106,7 @@ const ArchivedOrders: React.FC<ArchivedOrdersProps> = ({ archivedOrders, searchT
 
   return (
     <div className="table-container">
+      <ErrorToast error={error} onClose={hideError} type={type} />
       <table className="orders-table">
         <thead>
           <tr>

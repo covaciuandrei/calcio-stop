@@ -97,7 +97,10 @@ interface ProductsState {
   error: string | null;
 
   // Actions
-  addProduct: (product: Omit<Product, 'id' | 'createdAt'>, options?: { skipInventoryDeduction?: boolean }) => Promise<void>;
+  addProduct: (
+    product: Omit<Product, 'id' | 'createdAt'>,
+    options?: { skipInventoryDeduction?: boolean }
+  ) => Promise<void>;
   updateProduct: (id: string, updates: Partial<Product>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
   archiveProduct: (id: string) => Promise<void>;
@@ -120,7 +123,8 @@ export const productsSelectors = {
   getProductsByNameset: (state: ProductsState, namesetId: string) =>
     state.products.filter((p) => p.namesetId === namesetId),
   getAvailableProducts: (state: ProductsState) => state.products.filter((p) => p.sizes.some((s) => s.quantity > 0)),
-  getSoldOutProducts: (state: ProductsState) => state.products.filter((p) => p.sizes.every((s) => s.quantity === 0)),
+  getSoldOutProducts: (state: ProductsState) =>
+    state.products.filter((p) => p.sizes.every((s) => s.quantity === 0) && p.trackStockAlerts !== false),
   getAllProducts: (state: ProductsState) => [...state.products, ...state.archivedProducts], // Combined active and archived
   getTotalProducts: (state: ProductsState) => state.products.length,
   getTotalArchivedProducts: (state: ProductsState) => state.archivedProducts.length,
@@ -137,7 +141,10 @@ export const useProductsStore = create<ProductsState>()(
       error: null,
 
       // Actions
-      addProduct: async (productData: Omit<Product, 'id' | 'createdAt'>, options?: { skipInventoryDeduction?: boolean }) => {
+      addProduct: async (
+        productData: Omit<Product, 'id' | 'createdAt'>,
+        options?: { skipInventoryDeduction?: boolean }
+      ) => {
         set({ isLoading: true, error: null });
         try {
           const newProduct = await db.createProduct({
@@ -150,9 +157,9 @@ export const useProductsStore = create<ProductsState>()(
 
           let teamName = '';
           if (productData.teamId) {
-             const { useTeamsStore } = await import('./teamsStore');
-             const team = useTeamsStore.getState().teams.find(t => t.id === productData.teamId);
-             if (team) teamName = team.name;
+            const { useTeamsStore } = await import('./teamsStore');
+            const team = useTeamsStore.getState().teams.find((t) => t.id === productData.teamId);
+            if (team) teamName = team.name;
           }
           const productDisplayName = teamName ? `${teamName} - ${productData.name}` : productData.name;
 
@@ -172,8 +179,8 @@ export const useProductsStore = create<ProductsState>()(
                     _logContext: {
                       reason: `Used in product: ${productDisplayName}`,
                       referenceId: newProduct.id,
-                      referenceType: 'product'
-                    }
+                      referenceType: 'product',
+                    },
                   } as any); // Cast because _logContext is not in Nameset type
                 }
               } catch (namesetError) {
@@ -193,11 +200,11 @@ export const useProductsStore = create<ProductsState>()(
                 if (selectedBadge) {
                   await badgesState.updateBadge(productData.badgeId, {
                     quantity: Math.max(0, selectedBadge.quantity - totalProductQuantity),
-                     _logContext: {
+                    _logContext: {
                       reason: `Used in product: ${productDisplayName}`,
                       referenceId: newProduct.id,
-                      referenceType: 'product'
-                    }
+                      referenceType: 'product',
+                    },
                   } as any); // Cast because _logContext is not in Badge type
                 }
               } catch (badgeError) {
@@ -334,12 +341,8 @@ export const useProductsStore = create<ProductsState>()(
       // Image management actions
       updateProductImages: (productId: string, images: any[]) => {
         set((state) => ({
-          products: state.products.map((p) =>
-            p.id === productId ? { ...p, images } : p
-          ),
-          archivedProducts: state.archivedProducts.map((p) =>
-            p.id === productId ? { ...p, images } : p
-          ),
+          products: state.products.map((p) => (p.id === productId ? { ...p, images } : p)),
+          archivedProducts: state.archivedProducts.map((p) => (p.id === productId ? { ...p, images } : p)),
         }));
       },
 
@@ -384,10 +387,7 @@ export const useAllProducts = () => {
 };
 export const useSoldOutProducts = () => {
   const products = useProductsStore(useShallow((state) => state.products));
-  return useMemo(
-    () => products.filter((p) => p.sizes.every((s) => s.quantity === 0)),
-    [products]
-  );
+  return useMemo(() => products.filter((p) => p.sizes.every((s) => s.quantity === 0)), [products]);
 };
 // Individual action hooks to avoid object recreation
 export const useAddProduct = () => useProductsStore((state) => state.addProduct);

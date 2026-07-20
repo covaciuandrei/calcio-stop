@@ -538,10 +538,7 @@ class StatsService {
   // Get low stock products
   async getLowStockProducts(threshold: number = 5): Promise<LowStockProduct[]> {
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('id, name, type, sizes, teams(id, name)')
-        .is('archived_at', null);
+      const { data, error } = await supabase.from('products').select('*, teams(id, name)').is('archived_at', null);
 
       if (error) {
         throw error;
@@ -550,9 +547,14 @@ class StatsService {
       const lowStockProducts: LowStockProduct[] = [];
 
       data?.forEach((product) => {
+        // Skip products opted out of stock-alert tracking
+        if (product.track_stock_alerts === false) return;
+
         const totalQuantity = product.sizes.reduce((sum: number, size: any) => sum + size.quantity, 0);
 
-        if (totalQuantity < threshold) {
+        // Low stock = still has some stock but running low. Fully out-of-stock
+        // products belong to the dedicated "Out of Stock" section, not here.
+        if (totalQuantity > 0 && totalQuantity < threshold) {
           // Extract team name from joined data
           const team = product.teams;
           const teamName = team ? (Array.isArray(team) ? (team[0] as any)?.name : (team as any).name) : undefined;
@@ -606,10 +608,7 @@ class StatsService {
   // Get no stock products
   async getNoStockProducts(): Promise<NoStockProduct[]> {
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('id, name, type, sizes, teams(id, name)')
-        .is('archived_at', null);
+      const { data, error } = await supabase.from('products').select('*, teams(id, name)').is('archived_at', null);
 
       if (error) {
         throw error;
@@ -618,6 +617,9 @@ class StatsService {
       const noStockProducts: NoStockProduct[] = [];
 
       data?.forEach((product) => {
+        // Skip products opted out of stock-alert tracking
+        if (product.track_stock_alerts === false) return;
+
         const totalQuantity = product.sizes.reduce((sum: number, size: any) => sum + size.quantity, 0);
 
         if (totalQuantity === 0) {
@@ -854,7 +856,7 @@ class StatsService {
   // Optimized helper method for stock counts
   private async getStockCounts(threshold: number = 5) {
     try {
-      const { data: products, error } = await supabase.from('products').select('sizes').is('archived_at', null);
+      const { data: products, error } = await supabase.from('products').select('*').is('archived_at', null);
 
       if (error) throw error;
 
@@ -862,6 +864,9 @@ class StatsService {
       let noStockCount = 0;
 
       products?.forEach((product) => {
+        // Skip products opted out of stock-alert tracking
+        if (product.track_stock_alerts === false) return;
+
         const totalQuantity = product.sizes?.reduce((sum: number, size: any) => sum + (size.quantity || 0), 0) || 0;
 
         if (totalQuantity === 0) {

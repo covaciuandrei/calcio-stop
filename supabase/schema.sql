@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS products (
     location VARCHAR(255) NULL,
     is_on_sale BOOLEAN NOT NULL DEFAULT FALSE,
     sale_price DECIMAL(10,2) NULL,
+    track_stock_alerts BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     archived_at TIMESTAMP WITH TIME ZONE NULL
 );

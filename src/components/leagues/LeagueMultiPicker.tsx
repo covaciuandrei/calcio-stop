@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLeaguesList } from '../../stores';
+import { useArchivedLeagues, useLeaguesList } from '../../stores';
 import styles from '../shared/Picker.module.css';
 import AddLeagueForm from './AddLeagueForm';
 
@@ -15,8 +15,14 @@ const LeagueMultiPicker: React.FC<Props> = ({
   onLeaguesChange,
   placeholder = 'Select leagues',
 }) => {
-  // Get leagues from store
-  const leagues = useLeaguesList();
+  // Get leagues from store. Include archived leagues ONLY when they're currently
+  // selected, so a team that still references an archived league can remove it here
+  // (otherwise the archived league is invisible and impossible to unselect).
+  const activeLeagues = useLeaguesList();
+  const archivedLeagues = useArchivedLeagues();
+  const archivedIdSet = new Set(archivedLeagues.map((l) => l.id));
+  const selectedArchivedLeagues = archivedLeagues.filter((l) => selectedLeagueIds.includes(l.id));
+  const leagues = [...activeLeagues, ...selectedArchivedLeagues];
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
@@ -145,7 +151,10 @@ const LeagueMultiPicker: React.FC<Props> = ({
                         flexShrink: 0,
                       }}
                     />
-                    <span style={{ flex: 1 }}>{l.name}</span>
+                    <span style={{ flex: 1 }}>
+                      {l.name}
+                      {archivedIdSet.has(l.id) ? ' (archived)' : ''}
+                    </span>
                   </div>
                 );
               })}

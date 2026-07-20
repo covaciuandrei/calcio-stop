@@ -197,4 +197,3 @@ export const useLeaguesActions = () => ({
   loadLeagues: useLeaguesStore.getState().loadLeagues,
   loadArchivedLeagues: useLeaguesStore.getState().loadArchivedLeagues,
 });
-

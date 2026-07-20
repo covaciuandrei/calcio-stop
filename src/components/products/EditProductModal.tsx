@@ -34,6 +34,7 @@ const EditProductModal: React.FC<Props> = ({ editingProduct, setEditingProduct }
   const [location, setLocation] = useState<string>(editingProduct?.location || '');
   const [isOnSale, setIsOnSale] = useState<boolean>(editingProduct?.isOnSale || false);
   const [salePrice, setSalePrice] = useState<number | ''>(editingProduct?.salePrice || '');
+  const [trackStockAlerts, setTrackStockAlerts] = useState<boolean>(editingProduct?.trackStockAlerts !== false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
@@ -52,6 +53,7 @@ const EditProductModal: React.FC<Props> = ({ editingProduct, setEditingProduct }
       setLocation(editingProduct.location || '');
       setIsOnSale(editingProduct.isOnSale || false);
       setSalePrice(editingProduct.salePrice || '');
+      setTrackStockAlerts(editingProduct.trackStockAlerts !== false);
       // Use setTimeout to ensure sizes are loaded before enabling type changes
       setTimeout(() => setHasLoaded(true), 0);
     }
@@ -123,6 +125,7 @@ const EditProductModal: React.FC<Props> = ({ editingProduct, setEditingProduct }
       location: location.trim() || null,
       isOnSale: isOnSale,
       salePrice: isOnSale && salePrice !== '' ? Number(salePrice) : null,
+      trackStockAlerts: trackStockAlerts,
     });
 
     // Note: Badge and nameset quantities are not updated when editing products
@@ -275,6 +278,16 @@ const EditProductModal: React.FC<Props> = ({ editingProduct, setEditingProduct }
               className={styles.onSaleCheckbox}
             />
             <span>On Sale</span>
+          </label>
+
+          <label className={styles.onSaleCheckboxLabel}>
+            <input
+              type="checkbox"
+              checked={trackStockAlerts}
+              onChange={(e) => setTrackStockAlerts(e.target.checked)}
+              className={styles.onSaleCheckbox}
+            />
+            <span>Track stock alerts</span>
           </label>
 
           {isOnSale && (

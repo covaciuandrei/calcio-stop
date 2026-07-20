@@ -28,6 +28,7 @@ const AddProductForm: React.FC = () => {
   const [location, setLocation] = useState<string>('');
   const [isOnSale, setIsOnSale] = useState<boolean>(false);
   const [isNewModel, setIsNewModel] = useState<boolean>(false);
+  const [trackStockAlerts, setTrackStockAlerts] = useState<boolean>(true);
   const [salePrice, setSalePrice] = useState<number | ''>('');
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
@@ -120,6 +121,7 @@ const AddProductForm: React.FC = () => {
       location: location.trim() || null,
       isOnSale: isOnSale,
       salePrice: isOnSale && salePrice !== '' ? Number(salePrice) : null,
+      trackStockAlerts: trackStockAlerts,
       createdAt: new Date().toISOString(),
     };
 
@@ -145,6 +147,7 @@ const AddProductForm: React.FC = () => {
     setLocation('');
     setIsOnSale(false);
     setIsNewModel(false);
+    setTrackStockAlerts(true);
     setSalePrice('');
     setErrors({}); // Clear any errors
 
@@ -294,7 +297,21 @@ const AddProductForm: React.FC = () => {
             checked={isNewModel}
             onChange={(e) => setIsNewModel(e.target.checked)}
           />
-          <label htmlFor="new-model-checkbox" style={{ margin: 0, fontWeight: 'bold' }}>New Model</label>
+          <label htmlFor="new-model-checkbox" style={{ margin: 0, fontWeight: 'bold' }}>
+            New Model
+          </label>
+        </div>
+
+        <div className="sale-option-item">
+          <input
+            id="track-stock-alerts-checkbox"
+            type="checkbox"
+            checked={trackStockAlerts}
+            onChange={(e) => setTrackStockAlerts(e.target.checked)}
+          />
+          <label htmlFor="track-stock-alerts-checkbox" style={{ margin: 0 }}>
+            Track stock alerts
+          </label>
         </div>
 
         <div className="sale-option-item">
@@ -309,7 +326,9 @@ const AddProductForm: React.FC = () => {
               }
             }}
           />
-          <label htmlFor="on-sale-checkbox" style={{ margin: 0 }}>On Sale</label>
+          <label htmlFor="on-sale-checkbox" style={{ margin: 0 }}>
+            On Sale
+          </label>
         </div>
 
         {isOnSale && (

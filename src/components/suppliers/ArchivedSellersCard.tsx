@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useArchivedSellers, useProductsList, useSuppliersActions } from '../../stores';
+import { useArchivedSellers, useProductsList, useSuppliersActions, useSuppliersStore } from '../../stores';
 import styles from '../shared/TableListCard.module.css';
 import SellersTableList from './SellersTableList';
 
@@ -8,6 +8,8 @@ const ArchivedSellersCard: React.FC = () => {
   const archivedSellers = useArchivedSellers();
   const products = useProductsList();
   const { restoreSeller, deleteSeller } = useSuppliersActions();
+  const sellersError = useSuppliersStore((state) => state.sellersError);
+  const clearSellersError = useSuppliersStore((state) => state.clearSellersError);
   const [isArchivedSellersExpanded, setIsArchivedSellersExpanded] = useState(false);
   const [archivedSellersSearchTerm, setArchivedSellersSearchTerm] = useState('');
 
@@ -30,6 +32,27 @@ const ArchivedSellersCard: React.FC = () => {
 
   return (
     <div className="card" style={{ marginTop: 'var(--space-5)' }}>
+      {sellersError && (
+        <div
+          className="error-message"
+          style={{
+            margin: '0 0 1rem',
+            padding: '0.5rem',
+            backgroundColor: '#fee',
+            border: '1px solid #fcc',
+            borderRadius: '4px',
+          }}
+        >
+          {sellersError}
+          <button
+            onClick={clearSellersError}
+            style={{ marginLeft: '0.5rem', background: 'none', border: 'none', fontSize: '1.2em', cursor: 'pointer' }}
+            title="Clear error"
+          >
+            ×
+          </button>
+        </div>
+      )}
       {sortedArchivedSellers.length > 0 ? (
         <>
           <div

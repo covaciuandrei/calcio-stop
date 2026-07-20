@@ -46,6 +46,7 @@ export interface Product {
   location?: string | null; // location where the product is stored
   isOnSale?: boolean; // whether the product is on sale
   salePrice?: number | null; // special sale price (only used when isOnSale is true)
+  trackStockAlerts?: boolean; // include in low/out-of-stock alerts (default true; turn off to ignore in alerts)
   createdAt: string; // ISO date string
   images?: ProductImage[]; // product images
   nameset?: Nameset | null; // full nameset object (fetched in same request)
